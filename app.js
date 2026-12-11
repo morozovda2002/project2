@@ -7,7 +7,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const colors = {standard:'#347c67',promo:'#e6a161',invitation:'#809eb9', entrance:'#d98572',staff:'#dda963',sound:'#829db9',visibility:'#a694bd',bar:'#96b99f', 'Северный':'#347c67','Южный':'#e6a161','Западный':'#809eb9'};
 const types = {standard:'Обычный',promo:'Промо',invitation:'Приглашение'};
 const tags = {entrance:'Вход',staff:'Персонал',sound:'Звук',visibility:'Видимость',bar:'Бар'};
-let db, maps, state = {page:'overview',type:null,rating:null,tag:null,gate:null,bin:10,feedbackId:null};
+let db, maps, state = {page:'overview',type:null,rating:null,tag:null,gate:null,bin:10,feedbackId:null,complaintSort:'desc'};
 const dt = s => new Date(s).getTime();
 const date = s => s.slice(0,10).split('-').reverse().join('.');
 const sum = (a, fn) => a.reduce((n,x) => n + fn(x), 0);
@@ -21,14 +21,16 @@ function init(data){
   $('#from').value='2025-09-04'; $('#to').value='2025-11-09';
   options($('#venue'),db.venues.map(x=>[x.venue_id,x.venue_name]),'Все площадки');
   options($('#genre'),[...new Set(db.events.map(x=>x.genre))].sort().map(x=>[x,x]),'Все жанры');
+  const scannerTotals=[...new Set(db.events.map(e=>sum(db.gates.filter(g=>g.event_id===e.event_id),g=>g.scanner_count)))].sort((a,b)=>a-b);
+  options($('#scanners'),scannerTotals.map(x=>[String(x),`${fmt(x)} сканеров`]),'Любое число');
   refreshEvents();
-  ['from','to','venue','genre'].forEach(id=>$('#'+id).addEventListener('change',()=>{refreshEvents(); render()}));
+  ['from','to','venue','genre','scanners'].forEach(id=>$('#'+id).addEventListener('change',()=>{refreshEvents(); render()}));
   $('#event').addEventListener('change',()=>{state.gate=null;state.feedbackId=null;render()});
-  $('#reset').addEventListener('click',()=>{ $('#from').value='2025-09-04';$('#to').value='2025-11-09';$('#venue').value='';$('#genre').value='';state.type=state.rating=state.tag=state.gate=state.feedbackId=null;refreshEvents();render() });
+  $('#reset').addEventListener('click',()=>{ $('#from').value='2025-09-04';$('#to').value='2025-11-09';$('#venue').value='';$('#genre').value='';$('#scanners').value='';state.type=state.rating=state.tag=state.gate=state.feedbackId=null;refreshEvents();render() });
   document.querySelectorAll('.nav').forEach(b=>b.addEventListener('click',()=>{state.page=b.dataset.page;state.gate=null;state.feedbackId=null;document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n===b));render()}));
   render();
 }
-function baseEvents(){return db.events.filter(e=>e.starts_at.slice(0,10)>=$('#from').value && e.starts_at.slice(0,10)<=$('#to').value && (!$('#venue').value||e.venue_id===$('#venue').value) && (!$('#genre').value||e.genre===$('#genre').value));}
+function baseEvents(){return db.events.filter(e=>e.starts_at.slice(0,10)>=$('#from').value && e.starts_at.slice(0,10)<=$('#to').value && (!$('#venue').value||e.venue_id===$('#venue').value) && (!$('#genre').value||e.genre===$('#genre').value) && (!$('#scanners').value||sum(db.gates.filter(g=>g.event_id===e.event_id),g=>g.scanner_count)===Number($('#scanners').value)));}
 function refreshEvents(){const old=$('#event').value;const ev=baseEvents();options($('#event'),ev.map(e=>[e.event_id,`${date(e.starts_at)} · ${e.event_name}`]),'Все концерты',old);}
 function subset(){
   const events=baseEvents().filter(e=>!$('#event').value||e.event_id===$('#event').value), ids=new Set(events.map(e=>e.event_id));
@@ -86,13 +88,32 @@ function entryPage(d){
  const peak=peakLoads(d), maxpeak=peak.length?Math.max(...peak.map(x=>x.perScanner)):0;
  return `${section('Поток и организация',`${d.events.length} концертов · ${fmt(d.admissions.length)} проходов в выборке`,'ОПЕРАЦИОННЫЙ ОБЗОР')}
  <div class="kpis">${kpi('Открытие до начала',openLabel,'диапазон времени входов','◷','#347c67')}${kpi('Последние 20 минут',pct(late,d.admissions.length),`${fmt(late)} проходов до начала`,'↗','#e6a161')}${kpi('После начала',pct(after,d.admissions.length),`${fmt(after)} проходов`,'◉','#809eb9')}${kpi('Пик на сканер',maxpeak?maxpeak.toFixed(1).replace('.',','):'—','макс. проходов за 10 мин / сканер','▥','#a8ba96')}${kpi('Жалобы на вход',pct(f.filter(x=>x.tags.includes('entrance')).length,f.length),`${fmt(f.length)} ответов`,'!','#d98572')}${kpi('Жалобы на персонал',pct(f.filter(x=>x.tags.includes('staff')).length,f.length),'доля от ответивших','◇','#dda963')}</div>
- ${section('Когда приходят зрители','Время успешного прохода относительно начала концерта','01 / ДИНАМИКА')}
+ ${section('Концерты по жалобам на вход','Доля считается от всех фактически прошедших, а не только от ответивших','01 / РЕЙТИНГ')}
+ ${panel('Где вход вызвал больше замечаний','Площадка, жанр и число сканеров задаются фильтрами сверху',entranceConcertTable(d),`<div class="controls"><button data-complaint-sort="desc" class="${state.complaintSort==='desc'?'active':''}">↓ БОЛЬШЕ ЖАЛОБ</button><button data-complaint-sort="asc" class="${state.complaintSort==='asc'?'active':''}">↑ МЕНЬШЕ ЖАЛОБ</button></div>`)}
+ ${section('Когда приходят зрители','Время успешного прохода относительно начала концерта','02 / ДИНАМИКА')}
  <div class="grid entry">${panel('Поток по входам','Сумма проходов за интервал; нажмите на название входа в легенде',flowChart(d),`<div class="controls"><button data-bin="5" class="${state.bin===5?'active':''}">5 МИН</button><button data-bin="10" class="${state.bin===10?'active':''}">10 МИН</button></div>`)}${panel('Как распределён поток','Нажмите на вход, чтобы изучить его подробнее',gateBars(d),'<span class="panel-badge">ВХОДЫ</span>')}</div>
- ${section('Нагрузка и опыт зрителей','Сравнивайте входы внутри концерта или похожие концерты одной площадки','02 / КОМАНДА')}
+ ${section('Нагрузка и опыт зрителей','Сравнивайте входы внутри концерта или похожие концерты одной площадки','03 / КОМАНДА')}
  ${panel('Сравнение входов','Пик — максимальное число проходов за 10 минут на одном концерте',gateTable(d))}
  <div style="height:12px"></div><div class="grid half">${panel('Оценки посетителей','Оценки авторов, прошедших через выбранный вход',ratings(d))}${panel('Проблемы в отзывах','Доля от ответов прошедших через выбранный вход',tagChart(d))}</div>
  <div style="height:12px"></div>${panel('Отзывы зрителей',`Показано ${fmt(d.feedback.length)} из ${fmt(d.feedbackBase.length)} ответов`,feedbackList(d))}
-  ${selectedFeedback(d)}<div class="note">Проход — время успешного сканирования, не время прихода в очередь. Длину очереди, ожидание и требуемое число сотрудников эти данные не измеряют. Отзывы привязаны к входу автора, но могут относиться к организации концерта в целом. При нескольких концертах сотрудники и сканеры в таблице — сумма назначений, а не одновременно работающая команда.</div>`;
+ ${selectedFeedback(d)}<div class="note">Проход — время успешного сканирования, не время прихода в очередь. Длину очереди, ожидание и требуемое число сотрудников эти данные не измеряют. Отзывы привязаны к входу автора, но могут относиться к организации концерта в целом. При нескольких концертах сотрудники и сканеры в таблице — сумма назначений, а не одновременно работающая команда.</div>
+ ${section('Детекция простоев','Большие разрывы между проходами внутри плотного потока','04 / ПРОСТОИ')}
+ ${downtimeSection(d)}`;
+}
+function entranceConcertTable(d){
+ const rows=d.events.map(e=>{const admissions=db.admissions.filter(a=>a.event_id===e.event_id), feedback=db.feedback.filter(f=>f.event_id===e.event_id), complaints=feedback.filter(f=>f.tags.includes('entrance')).length, gates=db.gates.filter(g=>g.event_id===e.event_id), totalScanners=sum(gates,g=>g.scanner_count);return {e,admissions:admissions.length,complaints,share:admissions.length?complaints/admissions.length:0,gates,totalScanners}}).sort((a,b)=>state.complaintSort==='asc'?a.share-b.share:b.share-a.share),maxShare=Math.max(0.001,...rows.map(r=>r.share));
+ return `<div class="table-wrap concert-ranking"><table><thead><tr><th>#</th><th>Концерт</th><th>Площадка</th><th>Жанр</th><th>Прошли</th><th>Жалобы на вход</th><th>% от посетителей</th><th>Сканеры по входам</th><th>Всего</th></tr></thead><tbody>${rows.map((r,i)=>`<tr data-event="${r.e.event_id}" class="${$('#event').value===r.e.event_id?'selected':''}"><td>${i+1}</td><td><strong>${esc(r.e.event_name)}</strong><br><span class="hint">${date(r.e.starts_at)}</span></td><td>${esc(maps.venues[r.e.venue_id].venue_name)}</td><td>${esc(r.e.genre)}</td><td>${fmt(r.admissions)}</td><td>${fmt(r.complaints)}</td><td><span class="complaint-rate"><i style="width:${r.share/maxShare*100}%"></i><b>${pct(r.complaints,r.admissions)}</b></span></td><td>${r.gates.map(g=>`${g.gate_name.slice(0,1)}: ${fmt(g.scanner_count)}`).join(' · ')}</td><td><span class="scanner-pill">${fmt(r.totalScanners)}</span></td></tr>`).join('')}</tbody></table></div><div class="hint" style="margin-top:10px">С, Ю, З — Северный, Южный и Западный входы. В данных указаны сканеры, поэтому они не называются физическими турникетами. Их число постоянно в течение работы конкретного входа.</div>`;
+}
+function detectDowntimes(d){
+ const complaints=new Set(db.feedback.filter(f=>f.tags.includes('entrance')).map(f=>f.ticket_id)), result=[];
+ const groups={}; d.admissions.forEach(a=>(groups[`${a.event_id}|${a.gate_id}`]||=[]).push(a));
+ Object.values(groups).forEach(rows=>{rows.sort((a,b)=>dt(a.scanned_at)-dt(b.scanned_at));for(let i=0;i<rows.length-1;i++){const beforeEnd=dt(rows[i].scanned_at),afterStart=dt(rows[i+1].scanned_at),gap=(afterStart-beforeEnd)/60000;if(gap<3)continue;const nearby=[];for(let j=Math.max(0,i-5);j<Math.min(rows.length-1,i+6);j++)if(j!==i)nearby.push((dt(rows[j+1].scanned_at)-dt(rows[j].scanned_at))/60000);nearby.sort((a,b)=>a-b);const typical=nearby.length?(nearby[Math.floor((nearby.length-1)/2)]+nearby[Math.ceil((nearby.length-1)/2)])/2:0;if(!typical||gap<typical*6)continue;const denseBefore=rows.filter(a=>{const t=dt(a.scanned_at);return t>=beforeEnd-300000&&t<=beforeEnd}).length,denseAfter=rows.filter(a=>{const t=dt(a.scanned_at);return t>=afterStart&&t<=afterStart+300000}).length;if(denseBefore<5||denseAfter<5)continue;const afterVisitors=rows.filter(a=>{const t=dt(a.scanned_at);return t>=afterStart&&t<afterStart+600000}),afterComplaints=afterVisitors.filter(a=>complaints.has(a.ticket_id)).length,e=maps.events[rows[i].event_id],g=maps.gates[rows[i].gate_id],eventAdmissions=db.admissions.filter(a=>a.event_id===e.event_id),eventComplaints=eventAdmissions.filter(a=>complaints.has(a.ticket_id)).length;result.push({event:e,gate:g,start:rows[i].scanned_at,end:rows[i+1].scanned_at,gap,typical,denseBefore,denseAfter,afterVisitors:afterVisitors.length,afterComplaints,eventRate:eventAdmissions.length?eventComplaints/eventAdmissions.length:0})}});
+ return result.sort((a,b)=>b.gap-a.gap);
+}
+function downtimeSection(d){
+ const stalls=detectDowntimes(d),events=new Set(stalls.map(x=>x.event.event_id)).size,avg=stalls.length?sum(stalls,x=>x.gap)/stalls.length:0,visitors=sum(stalls,x=>x.afterVisitors),complaints=sum(stalls,x=>x.afterComplaints);
+ const body=stalls.length?`<div class="mini-kpis"><div><small>Кандидаты в простой</small><strong>${fmt(stalls.length)}</strong></div><div><small>Концерты с паузами</small><strong>${fmt(events)}</strong></div><div><small>Средняя пауза</small><strong>${avg.toFixed(1).replace('.',',')} мин</strong></div><div><small>Жалобы после пауз</small><strong>${pct(complaints,visitors)}</strong><span>${fmt(complaints)} из ${fmt(visitors)} посетителей</span></div></div><div class="table-wrap downtime-table"><table><thead><tr><th>Концерт</th><th>Вход</th><th>Пауза</th><th>Обычно между людьми</th><th>Начало паузы</th><th>Поток до / после</th><th>Сканеры</th><th>После паузы, 10 мин</th><th>Жалобы после</th><th>Фон концерта</th></tr></thead><tbody>${stalls.map(x=>`<tr data-event="${x.event.event_id}"><td><strong>${esc(x.event.event_name)}</strong><br><span class="hint">${date(x.event.starts_at)}</span></td><td><i class="dot" style="background:${colors[x.gate.gate_name]}"></i> ${esc(x.gate.gate_name)}</td><td><span class="downtime-pill">${x.gap.toFixed(1).replace('.',',')} мин</span></td><td>${Math.round(x.typical*60)} сек</td><td>${new Date(x.start).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</td><td>${x.denseBefore} / ${x.denseAfter}</td><td>${fmt(x.gate.scanner_count)}</td><td>${fmt(x.afterVisitors)}</td><td>${fmt(x.afterComplaints)} · ${pct(x.afterComplaints,x.afterVisitors)}</td><td>${pct(x.eventRate,1)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">В выбранной выборке кандидаты в простой не обнаружены.</div>';
+ return panel('Подозрительные паузы в потоке','Пауза ≥ 3 минут и ≥ 6× обычного соседнего интервала; не менее 5 проходов за 5 минут до и после',body)+`<div class="note">Это детекция аномальных пауз по успешным первым проходам, а не доказательство технического простоя. Для каждой паузы показана доля жалоб среди посетителей, прошедших в следующие 10 минут, и фоновая доля жалоб всего концерта. Причину паузы без журнала отказов и состояния оборудования определить нельзя.</div>`;
 }
 function peakLoads(d){
  const buckets={};d.admissions.forEach(a=>{const key=`${a.gate_id}|${Math.floor(a.minutes/10)}`;buckets[key]=(buckets[key]||0)+1});
@@ -133,6 +154,7 @@ function bindActions(){
   document.querySelectorAll('[data-feedback]').forEach(el=>el.addEventListener('click',()=>{const f=db.feedback.find(x=>x.feedback_id===el.dataset.feedback);if(!f?.admission)return;state.feedbackId=f.feedback_id;$('#event').value=f.event_id;state.gate=maps.gates[f.gate_id].gate_name;state.page='entry';document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n.dataset.page==='entry'));render()}));
   document.querySelectorAll('[data-clear-feedback]').forEach(el=>el.addEventListener('click',()=>{state.feedbackId=null;render()}));
  document.querySelectorAll('[data-clear]').forEach(el=>el.addEventListener('click',()=>{state[el.dataset.clear]=null;render()}));
- document.querySelectorAll('[data-bin]').forEach(el=>el.addEventListener('click',()=>{state.bin=Number(el.dataset.bin);render()}));
+  document.querySelectorAll('[data-bin]').forEach(el=>el.addEventListener('click',()=>{state.bin=Number(el.dataset.bin);render()}));
+  document.querySelectorAll('[data-complaint-sort]').forEach(el=>el.addEventListener('click',()=>{state.complaintSort=el.dataset.complaintSort;render()}));
 }
 fetch('./data.json').then(r=>{if(!r.ok)throw Error('Ошибка загрузки данных');return r.json()}).then(init).catch(err=>{$('#content').innerHTML=`<div class="panel empty">Не удалось загрузить данные: ${esc(err.message)}</div>`;console.error(err)});

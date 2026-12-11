@@ -1,0 +1,15 @@
+# Local OpenCode configuration
+opencode.json
+
+# Local development server
+server.py
+__pycache__/
+
+# Saved intermediate dashboard versions
+app_v*.js
+index_v*.html
+style_v*.css
+
+# Editor and OS files
+.DS_Store
+*.swp

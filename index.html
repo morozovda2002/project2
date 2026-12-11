@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Концерты — аналитика</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon">◉</span><div>АФИША<span> / аналитика</span><small>CONCERT INTELLIGENCE</small></div></div>
+    <div class="nav-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+    <button class="nav active" data-page="overview"><span>▦</span> Обзор концертов <b>01</b></button>
+    <button class="nav" data-page="entry"><span>◫</span> Входы и команда <b>02</b></button>
+    <div class="sidebar-bottom"><div class="live"><i></i> ДАННЫЕ ЗАГРУЖЕНЫ</div><p>Синтетический набор данных<br>Сентябрь — ноябрь 2025</p><div class="side-note">◷ <span>Время московское<br><strong>Europe / Moscow</strong></span></div></div>
+  </aside>
+  <main class="main">
+    <header><div><div class="eyebrow"><span>АНАЛИТИКА КОНЦЕРТОВ</span> <i>/</i> <span id="breadcrumb">ОБЗОР</span></div><h1 id="page-title">Концерты в цифрах<span>.</span></h1><p id="page-desc">От продажи билета до впечатления после концерта.</p></div><div class="header-mark"><span>СЕЗОН</span><strong>ОСЕНЬ ’25</strong><small>04.09 — 09.11</small></div></header>
+    <section class="filters"><div class="filter-title"><span class="filter-icon">⊞</span><div>Фильтры<small>Уточните выборку</small></div></div><label>С <input id="from" type="date"></label><label>ПО <input id="to" type="date"></label><label>ПЛОЩАДКА <select id="venue"></select></label><label>ЖАНР <select id="genre"></select></label><label class="event-filter">КОНЦЕРТ <select id="event"></select></label><button id="reset" title="Сбросить фильтры">↺ <span>Сбросить</span></button></section>
+    <div id="selection" class="selection"></div>
+    <div id="content"><div class="loading">Загружаем данные...</div></div>
+    <footer><span>АФИША / АНАЛИТИКА</span><span>Синтетические данные · локальная пробная версия</span><span>2025 ©</span></footer>
+  </main>
+</div>
+<script src="app.js"></script>
+</body></html>
